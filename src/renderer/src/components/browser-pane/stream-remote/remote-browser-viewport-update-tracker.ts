@@ -9,6 +9,7 @@ import {
   type RemoteBrowserStreamToken,
   type RemoteBrowserViewportSize
 } from './remote-browser-stream-tokens'
+import { resolveRemoteScreencastDeviceScaleFactor } from './remote-browser-screencast-budget'
 
 export const REMOTE_BROWSER_VIEWPORT_UPDATE_CONFIRM_TIMEOUT_MS = 10_000
 
@@ -202,9 +203,9 @@ export class RemoteBrowserViewportUpdateTracker {
     }
     const expectedWidth = clampViewportBound(pending.requestedSize.width, 320, 3840)
     const expectedHeight = clampViewportBound(pending.requestedSize.height, 240, 2160)
-    const expectedDsf = Math.min(
-      4,
-      Math.max(1, pending.requestedSize.device?.deviceScaleFactor ?? pending.deviceScaleFactor)
+    const expectedDsf = resolveRemoteScreencastDeviceScaleFactor(
+      pending.requestedSize,
+      pending.deviceScaleFactor
     )
     const expectedMobile = pending.requestedSize.device?.mobile === true
     if (event.viewportWidth !== undefined && Math.abs(event.viewportWidth - expectedWidth) > 3) {

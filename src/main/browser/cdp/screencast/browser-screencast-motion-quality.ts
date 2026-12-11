@@ -6,8 +6,8 @@ import type {
 
 // Live frames this close together mean the page is scrolling or animating.
 const MOTION_FRAME_GAP_MS = 100
-// The page counts as still once no live frame came for this long.
-const MOTION_QUIET_MS = 150
+// The page counts as still once no live frame came for this long; avoids thrashing startScreencast on brief scroll/typing pauses.
+const MOTION_QUIET_MS = 400
 const MOTION_QUALITY = 50
 // Page.startScreencast's smallest useful cap, as the budget normalizer clamps it.
 const MOTION_MIN_WIDTH = 320

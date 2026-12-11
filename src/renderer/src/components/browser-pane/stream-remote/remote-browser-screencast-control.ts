@@ -9,6 +9,10 @@ import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 import { remoteBrowserStreamUnsupportedError } from './remote-browser-stream-errors'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
+import {
+  resolveRemoteScreencastDeviceScaleFactor,
+  resolveRemoteScreencastMaxDimensions
+} from './remote-browser-screencast-budget'
 
 const ACK_COALESCE_FRAMES = 2
 const ACK_COALESCE_MS = 32
@@ -128,13 +132,17 @@ export function createRemoteBrowserScreencastControlChannel(args: {
       if (!canSendBinaryViewportUpdate()) {
         return null
       }
+      const { maxWidth, maxHeight } = resolveRemoteScreencastMaxDimensions(viewportSize)
       const payload = encodeBrowserScreencastUpdateViewport({
         viewportWidth: viewportSize.width,
         viewportHeight: viewportSize.height,
-        deviceScaleFactor: viewportSize.device?.deviceScaleFactor ?? deviceScaleFactor,
+        deviceScaleFactor: resolveRemoteScreencastDeviceScaleFactor(
+          viewportSize,
+          deviceScaleFactor
+        ),
         mobile: viewportSize.device?.mobile === true,
-        maxWidth: 3840,
-        maxHeight: 2160,
+        maxWidth,
+        maxHeight,
         ...(requestId !== undefined ? { requestId } : {})
       })
       if (trySendBinaryControl) {

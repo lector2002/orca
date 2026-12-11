@@ -1,6 +1,15 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
-import { GIT_NETWORK_RPC_METHODS } from '../../git/remotes/git-remote-rpc-timeout'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
+import {
+  isBackgroundRuntimeMethod,
+  isBulkReadRuntimeMethod,
+  isInteractiveBrowserInputRuntimeMethod,
+  isLongWaitRuntimeMethod,
+  isStreamControlRuntimeMethod,
+  isTimedPRRead
+} from './runtime-rpc-call-lanes'
+
+export { isBackgroundRuntimeMethod, isTimedPRRead }
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
@@ -40,60 +49,6 @@ type RuntimeCallQueue = {
   backgroundHead: number
 }
 
-export function isBackgroundRuntimeMethod(method: string): boolean {
-  return (
-    method === 'hostedReview.forBranch' ||
-    method === 'github.prForBranch' ||
-    method === 'github.listWorkItems' ||
-    method === 'github.countWorkItems' ||
-    method === 'git.status' ||
-    method === 'git.history' ||
-    method === 'git.conflictOperation' ||
-    method === 'git.branchCompare' ||
-    method === 'git.upstreamStatus' ||
-    method === 'worktree.prefetchCreateBase'
-  )
-}
-
-export function isTimedPRRead(method: string, params: unknown): boolean {
-  return (
-    method === 'github.prForBranch' &&
-    typeof params === 'object' &&
-    params !== null &&
-    'reason' in params &&
-    params.reason === 'swr' &&
-    !('userRefresh' in params && params.userRefresh === true)
-  )
-}
-
-// Slow worktree removal, git network sync, model listing, usage and session-history scans get a
-// separate lane so foreground refresh/send slots remain free; background slots belong to status.
-function isLongWaitRuntimeMethod(method: string): boolean {
-  return (
-    method === 'worktree.rm' ||
-    method === 'agentSession.modelCatalog' ||
-    method === 'usage.call' ||
-    method === 'aiVault.listSessions' ||
-    GIT_NETWORK_RPC_METHODS.has(method)
-  )
-}
-
-// Byte-range reads (media, paged files, downloads) are bulk: a playing video must not hold terminal or workspace slots.
-function isBulkReadRuntimeMethod(method: string): boolean {
-  return (
-    method === 'files.readChunk' ||
-    method === 'files.readDocPreviewChunk' ||
-    method === 'files.readTerminalArtifactChunk' ||
-    method === 'agentSessionAttachment.readTextChunk' ||
-    method === 'agentSession.readVisualImage'
-  )
-}
-
-// A streamed page's frame acks pace its frames: slow calls must not hold them and starve the stream.
-function isStreamControlRuntimeMethod(method: string): boolean {
-  return method === 'browser.screencast.ack'
-}
-
 export class RuntimeRpcCallQueuePool {
   private readonly queues = new Map<string, RuntimeCallQueue>()
   private queuedCallCount = 0
@@ -128,13 +83,15 @@ export class RuntimeRpcCallQueuePool {
       ? `${selector}\u0000long-wait`
       : isStreamControlRuntimeMethod(method)
         ? `${selector}\u0000stream-control`
-        : bulkRead
-          ? `${selector}\u0000bulk-read`
-          : bulkWrite
-            ? `${selector}\u0000bulk-write`
-            : timedPR
-              ? timedKey
-              : selector
+        : isInteractiveBrowserInputRuntimeMethod(method)
+          ? `${selector}\u0000browser-input`
+          : bulkRead
+            ? `${selector}\u0000bulk-read`
+            : bulkWrite
+              ? `${selector}\u0000bulk-write`
+              : timedPR
+                ? timedKey
+                : selector
     if (this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }

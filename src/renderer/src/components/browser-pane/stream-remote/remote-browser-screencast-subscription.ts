@@ -22,6 +22,11 @@ import type { RemoteBrowserHostContextMenus } from './remote-browser-host-contex
 import { showRemoteBrowserDownloadNotice } from './remote-browser-download-notices'
 import { saveRemoteBrowserPagePrint } from './remote-browser-page-print'
 import { createRemoteBrowserScreencastControlChannel } from './remote-browser-screencast-control'
+import {
+  REMOTE_SCREENCAST_MIN_FRAME_INTERVAL_MS,
+  resolveRemoteScreencastDeviceScaleFactor,
+  resolveRemoteScreencastMaxDimensions
+} from './remote-browser-screencast-budget'
 
 export type RemoteBrowserScreencastSubscribe = (
   args: { selector: string; method: string; params?: unknown; timeoutMs?: number },
@@ -109,6 +114,11 @@ export async function openRemoteBrowserScreencastStream(
     target: dialogPage.target,
     isCurrent: events.isCurrent
   })
+  const { maxWidth, maxHeight } = resolveRemoteScreencastMaxDimensions(request.viewportSize)
+  const deviceScaleFactor = resolveRemoteScreencastDeviceScaleFactor(
+    request.viewportSize,
+    request.deviceScaleFactor
+  )
   const subscription = await subscribe(
     {
       selector: request.environmentId,
@@ -118,17 +128,16 @@ export async function openRemoteBrowserScreencastStream(
         page: request.pageId,
         format: 'jpeg',
         quality: 70,
-        maxWidth: 3840,
-        maxHeight: 2160,
+        maxWidth,
+        maxHeight,
         viewportWidth: request.viewportSize?.width,
         viewportHeight: request.viewportSize?.height,
-        // A viewport preset brings its own device; otherwise the page renders at this display's scale.
-        deviceScaleFactor:
-          request.viewportSize?.device?.deviceScaleFactor ?? request.deviceScaleFactor,
+        // A viewport preset brings its own device; otherwise cap desktop DPR to avoid 4x Retina frame floods.
+        deviceScaleFactor,
         mobile: request.viewportSize?.device?.mobile === true,
         // Pace by time, not by skipping frames: a skipped frame on a static page (one hover repaint) never arrives, while the host holds the newest paced frame.
         everyNthFrame: 1,
-        minFrameIntervalMs: 16,
+        minFrameIntervalMs: REMOTE_SCREENCAST_MIN_FRAME_INTERVAL_MS,
         pointerEvents: 1,
         pagePrompts: 1,
         contextMenus: 1,

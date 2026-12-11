@@ -45,7 +45,16 @@ const HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS = [
   'agentSession.liveTextShown',
   'terminal.send',
   'terminal.ackOutput',
-  'terminal.focus'
+  'terminal.focus',
+  'browser.screencast.ack',
+  'browser.mouseMove',
+  'browser.mouseDown',
+  'browser.mouseUp',
+  'browser.mouseClick',
+  'browser.mouseWheel',
+  'browser.keypress',
+  'browser.keyboardInsertText',
+  'browser.type'
 ] as const satisfies readonly RpcMethodName[]
 
 const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([

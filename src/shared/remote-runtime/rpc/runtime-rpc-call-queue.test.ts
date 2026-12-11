@@ -37,4 +37,25 @@ describe('RuntimeRpcCallQueuePool', () => {
     }
     await Promise.all(pushes)
   })
+
+  it('keeps browser input and screencast ack RPCs unblocked while general selector calls saturate the default lane', async () => {
+    const pool = new RuntimeRpcCallQueuePool()
+    const gates = Array.from({ length: 9 }, deferred)
+    const busyCalls = gates.map((gate) =>
+      pool.enqueue('env-1', 'session.tabs.list', () => gate.promise)
+    )
+
+    await expect(pool.enqueue('env-1', 'browser.mouseDown', async () => 'click')).resolves.toBe(
+      'click'
+    )
+    await expect(pool.enqueue('env-1', 'browser.keypress', async () => 'key')).resolves.toBe('key')
+    await expect(pool.enqueue('env-1', 'browser.screencast.ack', async () => 'ack')).resolves.toBe(
+      'ack'
+    )
+
+    for (const gate of gates) {
+      gate.resolve()
+    }
+    await Promise.all(busyCalls)
+  })
 })

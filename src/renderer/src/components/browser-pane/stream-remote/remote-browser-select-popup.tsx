@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '@/components/ui/select'
 import * as SelectPrimitive from 'radix-ui/select'
@@ -119,7 +119,6 @@ export function useRemoteBrowserSelectPopup({
   selectPopupElement: React.JSX.Element | null
 } {
   const [selectPopup, setSelectPopup] = useState<RemoteSelectPopupState | null>(null)
-  const listOpenedByPressRef = useRef<Promise<RemoteSelectListOpened | null> | null>(null)
   const [pageFocus] = useState(() => new RemotePageSelectFocus())
   // Another page or URL has its own focus.
   const pageFocusKey = (pageId: string): string => `${pageId}\n${getPageUrl()}`
@@ -142,40 +141,25 @@ export function useRemoteBrowserSelectPopup({
       RPC_OPTIONS
     ).then(readRemoteSelectListOpenedResult, () => null)
 
-  const checkSelectListAfterPress = ({
-    button,
-    ...press
-  }: RemoteBrowserPress & { button: string }): void => {
+  const checkSelectListAfterPress = (): void => {
     pageFocus.forget()
-    // Only a primary press opens a list; a page tool's press picks the element instead.
-    listOpenedByPressRef.current =
-      button === 'left' && !pagePointerOwned ? checkSelectListOpened(press) : null
   }
 
   const readSelectPopupAfterPress = async ({
     button,
     ...press
   }: RemoteBrowserPress & { button: string }): Promise<void> => {
-    const listOpened = listOpenedByPressRef.current
-    listOpenedByPressRef.current = null
-    if (button !== 'left' || pagePointerOwned || !listOpened) {
+    if (button !== 'left' || pagePointerOwned) {
       return
     }
-    // Why: the check ran while the button was down, so for a press that opened no list it is
-    // already answered and the next input does not wait.
-    if ((await listOpened)?.open) {
-      await showOpenSelectPopup(press)
-      return
-    }
-    // A click handler can open the list instead (showPicker), so look again without holding the
-    // lane; the read then queues behind any input made meanwhile and finds the list still open.
-    // It also learns where the click left focus, which a label moves only on release.
+    // Single non-blocking check after release covers both native mouseDown lists and click-handler
+    // showPicker() opens without stalling the input queue or running a duplicate press-time eval.
     const epoch = pageFocus.currentEpoch()
     void checkSelectListOpened(press).then((afterClick) => {
       if (afterClick) {
         pageFocus.note(pageFocusKey(press.pageId), epoch, afterClick.selectFocused)
       }
-      if (afterClick?.open) {
+      if (afterClick?.open && epoch === pageFocus.currentEpoch()) {
         void enqueueRemoteInput(() => showOpenSelectPopup(press))
       }
     })
